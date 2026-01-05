@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Easy HTML Editing — By Toshov Ozodbek</title>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- CodeMirror CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/theme/material-ocean.min.css">
+    
+    <style>
+        :root {
+            --bg: #0f111a; --panel: #1a1c2a; --accent: #00f2fe;
+            --accent-2: #4facfe; --text: #ffffff; --border: #2a2d3e;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+        #loader {
+            position: fixed; inset: 0; background: #000; z-index: 10000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: 0.8s ease;
+        }
+        .spinner { width: 50px; height: 50px; border: 3px solid rgba(0, 242, 254, 0.1); border-top: 3px solid var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        header { background: var(--panel); padding: 10px 15px; border-bottom: 2px solid var(--border); z-index: 10; display: none; }
+        .nav-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .logo { font-size: 18px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); }
+        
+        .btn { background: #24273a; border: none; color: var(--text); padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 6px; transition: 0.2s; white-space: nowrap; }
+        .btn:hover { opacity: 0.8; }
+        .btn-run { background: linear-gradient(90deg, var(--accent-2), var(--accent)); color: #000; font-weight: bold; }
+        .btn-danger { background: #ff5f56; color: #fff; }
+
+        select { background: #24273a; color: #fff; border: none; border-radius: 5px; padding: 4px 8px; font-size: 12px; }
+
+        main { flex-grow: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; display: none; }
+        .CodeMirror { height: 100% !important; font-size: 16px; flex-grow: 1; }
+        #preview-container { display: none; width: 100%; height: 100%; background: #fff; }
+
+        .tools { background: var(--panel); border-top: 1px solid var(--border); display: flex; overflow-x: auto; padding: 8px; gap: 8px; scrollbar-width: none; display: none; }
+        .tools::-webkit-scrollbar { display: none; }
+        .t-btn { min-width: 40px; height: 40px; background: #24273a; color: var(--accent); border: none; border-radius: 8px; font-size: 16px; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; z-index: 5000; }
+        .modal-body { background: var(--panel); width: 90%; max-width: 500px; padding: 25px; border-radius: 15px; border: 1px solid var(--border); overflow-y: auto; max-height: 80vh; }
+        .author-tag { font-size: 10px; color: var(--accent); opacity: 0.7; margin-top: 15px; text-align: center; border-top: 1px solid var(--border); padding-top: 10px; }
+
+        #home-page { 
+            flex-grow: 1; 
+            overflow-y: auto; 
+            padding: 20px; 
+            display: none; 
+            text-align: center; 
+        }
+        #home-page h1 { color: var(--accent); margin-bottom: 10px; }
+        #home-page h2 { color: var(--accent-2); margin-top: 30px; margin-bottom: 10px; }
+        #home-page p, #home-page ul { text-align: left; max-width: 800px; margin: 0 auto; line-height: 1.6; }
+        #home-page ul { list-style-type: disc; padding-left: 30px; }
+        #home-page pre { background: var(--panel); padding: 15px; border-radius: 8px; overflow-x: auto; text-align: left; max-width: 800px; margin: 15px auto; }
+        #home-page code { font-family: monospace; color: var(--text); }
+        #new-code-btn, #history-btn { margin: 20px 10px; width: 220px; font-size: 18px; padding: 12px; }
+
+        #home-lang-picker {
+            margin: 20px auto;
+            display: block;
+            width: 120px;
+            padding: 8px;
+            font-size: 14px;
+        }
+
+        #history-list { list-style: none; padding: 0; }
+        #history-list li { 
+            background: #24273a; margin: 10px 0; padding: 12px; border-radius: 8px; cursor: pointer; 
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        #history-list li:hover { background: #2a2d3e; }
+        .history-actions { display: flex; gap: 8px; }
+        .history-actions button { background: none; border: none; color: var(--accent); font-size: 18px; cursor: pointer; }
+
+        @media (max-width: 600px) {
+            .nav-row > div { flex-wrap: wrap; gap: 8px; }
+            .btn { font-size: 12px; padding: 6px 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loader -->
+    <div id="loader">
+        <div class="spinner"></div>
+        <h2 id="l-greet" style="margin-top:20px; color: var(--accent);">Assalomu alaykum</h2>
+        <p id="l-load" style="opacity:0.6; font-size:14px; margin-top:5px;">Easy HTML Editing yuklanmoqda...</p>
+        <div style="position: absolute; bottom: 30px; text-align: center;">
+            <p style="font-size: 10px; letter-spacing: 2px; opacity: 0.5;">YARATUVCHI</p>
+            <p style="font-weight: bold; color: var(--accent);">TOSHOV OZODBEK</p>
+        </div>
+    </div>
+
+    <!-- Bosh sahifa -->
+    <div id="home-page">
+        <h1 id="home-title">Easy HTML Editing</h1>
+        <p style="margin-bottom: 30px;"><strong id="home-creator">Yaratuvchi: Toshov Ozodbek</strong></p>
+
+        <!-- Bosh sahifada til tanlash -->
+        <select id="home-lang-picker" onchange="changeLang(this.value)">
+            <option value="uz">O'zbekcha</option>
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+        </select>
+        
+        <h2 id="home-about">HTML haqida tushuncha</h2>
+        <p id="home-desc">HTML (HyperText Markup Language) — veb-sahifalarning asosiy strukturasini yaratish uchun ishlatiladigan belgilash tili. U matn, rasm, video va boshqa elementlarni sahifaga joylashtirishga yordam beradi.</p>
+        
+        <h2 id="home-tags">Asosiy HTML teglari</h2>
+        <ul>
+            <li><strong>&lt;html&gt;</strong> — <span id="tag-html">Butun hujjat</span></li>
+            <li><strong>&lt;head&gt;</strong> — <span id="tag-head">Meta ma'lumotlar</span></li>
+            <li><strong>&lt;title&gt;</strong> — <span id="tag-title">Sahifa sarlavhasi</span></li>
+            <li><strong>&lt;body&gt;</strong> — <span id="tag-body">Ko'rinadigan qism</span></li>
+            <li><strong>&lt;h1&gt; - &lt;h6&gt;</strong> — <span id="tag-h">Sarlavhalar</span></li>
+            <li><strong>&lt;p&gt;</strong> — <span id="tag-p">Paragraf</span></li>
+            <li><strong>&lt;a&gt;</strong> — <span id="tag-a">Havola</span></li>
+            <li><strong>&lt;img&gt;</strong> — <span id="tag-img">Rasm</span></li>
+        </ul>
+        
+        <h2 id="home-example">Namunaviy kod</h2>
+        <pre><code id="home-code">&lt;!DOCTYPE html&gt;
+&lt;html lang="uz"&gt;
+&lt;head&gt;
+    &lt;meta charset="UTF-8"&gt;
+    &lt;title&gt;Salom&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+    &lt;h1&gt;Salom Dunyo!&lt;/h1&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+        <button class="btn btn-run" id="new-code-btn">Yangi kod yozish</button>
+        <button class="btn btn-run" id="history-btn">Tarix</button>
+        <div class="author-tag" style="margin-top: 30px;">Created with ❤️ by Toshov Ozodbek</div>
+    </div>
+
+    <!-- Header (Editor rejimida) -->
+    <header>
+        <div class="nav-row">
+            <div class="logo">Easy HTML Editing</div>
+            <div style="display:flex; gap:8px; align-items: center;">
+                <button class="btn" onclick="goHome()" title="Bosh sahifaga qaytish"><i class="fas fa-home"></i> <span id="btn-home">Bosh sahifa</span></button>
+                <select onchange="changeLang(this.value)" id="langPicker">
+                    <option value="uz">O'zbekcha</option>
+                    <option value="ru">Русский</option>
+                    <option value="en">English</option>
+                </select>
+                <button class="btn btn-run" onclick="toggleMode()">
+                    <i class="fas fa-play" id="m-icon"></i> <span id="m-text">Natija</span>
+                </button>
+            </div>
+        </div>
+        <div class="nav-row" style="margin-bottom:0">
+            <div style="display:flex; gap:6px; flex-wrap: wrap;">
+                <button class="btn" onclick="document.getElementById('file-in').click()" title="Fayl yuklash"><i class="fas fa-folder-open"></i> <span id="btn-open">Ochish</span></button>
+                <button class="btn" onclick="downloadFile()" title="Kod faylini saqlash"><i class="fas fa-save"></i> <span id="btn-save">Saqlash</span></button>
+                <button class="btn" onclick="toggleFull()" title="To'liq ekran"><i class="fas fa-expand"></i> <span id="btn-full">To'liq ekran</span></button>
+                <button class="btn btn-danger" onclick="clearCode()" title="Joriy kodni o'chirish"><i class="fas fa-trash"></i> <span id="btn-clear">O'chirish</span></button>
+                <button class="btn" onclick="openModal('tutorial-modal')" title="HTML o'rganish"><i class="fas fa-book"></i> <span id="btn-tutorial">O'rgatish</span></button>
+            </div>
+            <button class="btn" onclick="openModal('settings-modal')" title="Sozlamalar"><i class="fas fa-cog"></i></button>
+        </div>
+    </header>
+
+    <!-- Editor va Preview -->
+    <main>
+        <div id="editor-box" style="height: 100%; width: 100%;">
+            <textarea id="real-editor"></textarea>
+        </div>
+        <div id="preview-container">
+            <iframe id="preview-frame" style="width:100%; height:100%; border:none;"></iframe>
+        </div>
+    </main>
+
+    <!-- Tezkor tugmalar -->
+    <div class="tools" id="quick-tools">
+        <button class="t-btn" onclick="insertCode('<')">&lt;</button>
+        <button class="t-btn" onclick="insertCode('>')">&gt;</button>
+        <button class="t-btn" onclick="insertCode('/')">/</button>
+        <button class="t-btn" onclick="insertCode('=')">=</button>
+        <button class="t-btn" onclick="insertCode('&quot;')">&quot;</button>
+        <button class="t-btn" onclick="insertCode('{')">{</button>
+        <button class="t-btn" onclick="insertCode('}')">}</button>
+        <button class="t-btn" onclick="insertCode('(')">(</button>
+        <button class="t-btn" onclick="insertCode(')')">)</button>
+        <button class="t-btn" onclick="insertCode(';')">;</button>
+        <button class="t-btn" style="color: #ff5f56;" onclick="insertCode('  ')">Tab</button>
+    </div>
+
+    <!-- Modallar -->
+    <div id="settings-modal" class="modal" onclick="closeModals()">
+        <div class="modal-body" onclick="event.stopPropagation()">
+            <h3 id="modal-settings">Sozlamalar</h3>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px">
+                <span id="modal-theme">Mavzu</span>
+                <select onchange="cm.setOption('theme', this.value === 'light' ? 'default' : 'material-ocean')">
+                    <option value="dark">Ocean Dark</option>
+                    <option value="light">Classic Light</option>
+                </select>
+            </div>
+            <button class="btn btn-run" style="width:100%; margin-top:15px" onclick="closeModals()" id="modal-ok">OK</button>
+            <div class="author-tag">Created with ❤️ by Toshov Ozodbek</div>
+        </div>
+    </div>
+
+    <div id="history-modal" class="modal" onclick="closeModals()">
+        <div class="modal-body" onclick="event.stopPropagation()">
+            <h3 id="modal-history">Tarix</h3>
+            <p style="margin-bottom:10px; opacity:0.8;" id="modal-history-desc">Saqlangan loyihalar (oxirgi 10 ta)</p>
+            <ul id="history-list"></ul>
+            <button class="btn btn-danger" style="width:100%; margin-top:15px" onclick="clearAllHistory()" id="modal-clear-all">Barcha tarixni o'chirish</button>
+            <button class="btn btn-run" style="width:100%; margin-top:10px" onclick="closeModals()" id="modal-close">Yopish</button>
+        </div>
+    </div>
+
+    <div id="tutorial-modal" class="modal" onclick="closeModals()">
+        <div class="modal-body" onclick="event.stopPropagation()">
+            <h3 id="modal-tutorial">Kod yozishni o'rgatish</h3>
+            <p id="tutorial-text1">HTML kod yozish oddiy: teglar orqali sahifa tuzilmasini yaratamiz.</p>
+            <p id="tutorial-text2">Masalan: &lt;h1&gt;Katta sarlavha&lt;/h1&gt;</p>
+            <p id="tutorial-text3">Asosiy qadamlar:</p>
+            <ol>
+                <li id="step1">&lt;!DOCTYPE html&gt; bilan boshlang</li>
+                <li id="step2">&lt;html&gt; ichida &lt;head&gt; va &lt;body&gt; qo'shing</li>
+                <li id="step3">&lt;body&gt; ichida matn, rasm, havola qo'shing</li>
+            </ol>
+            <button class="btn btn-run" style="width:100%; margin-top:15px" onclick="closeModals()" id="modal-understood">Tushundim</button>
+        </div>
+    </div>
+
+    <input type="file" id="file-in" style="display:none" onchange="importFile(event)">
+
+    <!-- CodeMirror -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/mode/xml/xml.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/mode/javascript/javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/mode/css/css.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/mode/htmlmixed/htmlmixed.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/addon/edit/closetag.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/addon/edit/closebrackets.min.js"></script>
+
+    <script>
+        let cm = CodeMirror.fromTextArea(document.getElementById('real-editor'), {
+            mode: "htmlmixed",
+            theme: "material-ocean",
+            lineNumbers: true,
+            autoCloseTags: true,
+            autoCloseBrackets: true,
+            lineWrapping: true,
+            tabSize: 2,
+            spellcheck: false,
+            autofocus: true
+        });
+
+        const translations = {
+            uz: {
+                greet: "Assalomu alaykum",
+                load: "Easy HTML Editing yuklanmoqda...",
+                preview: "Natija",
+                edit: "Tahrir",
+                home: "Bosh sahifa",
+                open: "Ochish",
+                save: "Saqlash",
+                full: "To'liq ekran",
+                clear: "O'chirish",
+                tutorial: "O'rgatish",
+                settings: "Sozlamalar",
+                theme: "Mavzu",
+                ok: "OK",
+                history: "Tarix",
+                historyDesc: "Saqlangan loyihalar (oxirgi 10 ta)",
+                clearAll: "Barcha tarixni o'chirish",
+                close: "Yopish",
+                understood: "Tushundim",
+                homeTitle: "Easy HTML Editing",
+                homeCreator: "Yaratuvchi: Toshov Ozodbek",
+                homeAbout: "HTML haqida tushuncha",
+                homeDesc: "HTML (HyperText Markup Language) — veb-sahifalarning asosiy strukturasini yaratish uchun ishlatiladigan belgilash tili. U matn, rasm, video va boshqa elementlarni sahifaga joylashtirishga yordam beradi.",
+                homeTags: "Asosiy HTML teglari",
+                tagHtml: "Butun hujjat",
+                tagHead: "Meta ma'lumotlar",
+                tagTitle: "Sahifa sarlavhasi",
+                tagBody: "Ko'rinadigan qism",
+                tagH: "Sarlavhalar",
+                tagP: "Paragraf",
+                tagA: "Havola",
+                tagImg: "Rasm",
+                homeExample: "Namunaviy kod",
+                tutorialTitle: "Kod yozishni o'rgatish",
+                tutorialText1: "HTML kod yozish oddiy: teglar orqali sahifa tuzilmasini yaratamiz.",
+                tutorialText2: "Masalan: &lt;h1&gt;Katta sarlavha&lt;/h1&gt;",
+                tutorialText3: "Asosiy qadamlar:",
+                step1: "&lt;!DOCTYPE html&gt; bilan boshlang",
+                step2: "&lt;html&gt; ichida &lt;head&gt; va &lt;body&gt; qo'shing",
+                step3: "&lt;body&gt; ichida matn, rasm, havola qo'shing"
+            },
+            ru: {
+                greet: "Здравствуйте",
+                load: "Загрузка Easy HTML Editing...",
+                preview: "Просмотр",
+                edit: "Редактировать",
+                home: "Главная",
+                open: "Открыть",
+                save: "Сохранить",
+                full: "Полный экран",
+                clear: "Очистить",
+                tutorial: "Обучение",
+                settings: "Настройки",
+                theme: "Тема",
+                ok: "OK",
+                history: "История",
+                historyDesc: "Сохранённые проекты (последние 10)",
+                clearAll: "Очистить всю историю",
+                close: "Закрыть",
+                understood: "Понял",
+                homeTitle: "Easy HTML Editing",
+                homeCreator: "Создатель: Toshov Ozodbek",
+                homeAbout: "Что такое HTML",
+                homeDesc: "HTML (HyperText Markup Language) — это язык разметки для создания структуры веб-страниц. Он помогает размещать текст, изображения, видео и другие элементы.",
+                homeTags: "Основные теги HTML",
+                tagHtml: "Весь документ",
+                tagHead: "Мета-данные",
+                tagTitle: "Заголовок страницы",
+                tagBody: "Видимая часть",
+                tagH: "Заголовки",
+                tagP: "Параграф",
+                tagA: "Ссылка",
+                tagImg: "Изображение",
+                homeExample: "Пример кода",
+                tutorialTitle: "Обучение написанию кода",
+                tutorialText1: "Написание HTML просто: используйте теги для создания структуры страницы.",
+                tutorialText2: "Например: &lt;h1&gt;Большой заголовок&lt;/h1&gt;",
+                tutorialText3: "Основные шаги:",
+                step1: "Начните с &lt;!DOCTYPE html&gt;",
+                step2: "Добавьте &lt;head&gt; и &lt;body&gt; внутри &lt;html&gt;",
+                step3: "Добавьте контент в &lt;body&gt;: текст, изображения, ссылки"
+            },
+            en: {
+                greet: "Welcome",
+                load: "Loading Easy HTML Editing...",
+                preview: "Preview",
+                edit: "Edit",
+                home: "Home",
+                open: "Open",
+                save: "Save",
+                full: "Fullscreen",
+                clear: "Clear",
+                tutorial: "Tutorial",
+                settings: "Settings",
+                theme: "Theme",
+                ok: "OK",
+                history: "History",
+                historyDesc: "Saved projects (last 10)",
+                clearAll: "Clear all history",
+                close: "Close",
+                understood: "Got it",
+                homeTitle: "Easy HTML Editing",
+                homeCreator: "Creator: Toshov Ozodbek",
+                homeAbout: "About HTML",
+                homeDesc: "HTML (HyperText Markup Language) is the markup language used to create the basic structure of web pages. It helps place text, images, videos, and other elements.",
+                homeTags: "Main HTML Tags",
+                tagHtml: "Entire document",
+                tagHead: "Meta information",
+                tagTitle: "Page title",
+                tagBody: "Visible part",
+                tagH: "Headings",
+                tagP: "Paragraph",
+                tagA: "Link",
+                tagImg: "Image",
+                homeExample: "Example code",
+                tutorialTitle: "Learn to code",
+                tutorialText1: "Writing HTML is simple: use tags to create the page structure.",
+                tutorialText2: "For example: &lt;h1&gt;Big heading&lt;/h1&gt;",
+                tutorialText3: "Basic steps:",
+                step1: "Start with &lt;!DOCTYPE html&gt;",
+                step2: "Add &lt;head&gt; and &lt;body&gt; inside &lt;html&gt;",
+                step3: "Add content to &lt;body&gt;: text, images, links"
+            }
+        };
+
+        let currentLang = localStorage.getItem('ide_lang') || 'uz';
+        let isPreview = false;
+        let codeHistory = JSON.parse(localStorage.getItem('easy_html_history_v2')) || [];
+
+        function applyTranslations() {
+            const t = translations[currentLang];
+            document.getElementById('l-greet').innerText = t.greet;
+            document.getElementById('l-load').innerText = t.load;
+            document.getElementById('m-text').innerText = isPreview ? t.edit : t.preview;
+
+            // Header tugmalari
+            document.getElementById('btn-home').innerText = t.home;
+            document.getElementById('btn-open').innerText = t.open;
+            document.getElementById('btn-save').innerText = t.save;
+            document.getElementById('btn-full').innerText = t.full;
+            document.getElementById('btn-clear').innerText = t.clear;
+            document.getElementById('btn-tutorial').innerText = t.tutorial;
+
+            // Bosh sahifa
+            document.getElementById('home-title').innerText = t.homeTitle;
+            document.getElementById('home-creator').innerText = t.homeCreator;
+            document.getElementById('home-about').innerText = t.homeAbout;
+            document.getElementById('home-desc').innerText = t.homeDesc;
+            document.getElementById('home-tags').innerText = t.homeTags;
+            document.getElementById('tag-html').innerText = t.tagHtml;
+            document.getElementById('tag-head').innerText = t.tagHead;
+            document.getElementById('tag-title').innerText = t.tagTitle;
+            document.getElementById('tag-body').innerText = t.tagBody;
+            document.getElementById('tag-h').innerText = t.tagH;
+            document.getElementById('tag-p').innerText = t.tagP;
+            document.getElementById('tag-a').innerText = t.tagA;
+            document.getElementById('tag-img').innerText = t.tagImg;
+            document.getElementById('home-example').innerText = t.homeExample;
+
+            // Modallar
+            document.getElementById('modal-settings').innerText = t.settings;
+            document.getElementById('modal-theme').innerText = t.theme;
+            document.getElementById('modal-ok').innerText = t.ok;
+            document.getElementById('modal-history').innerText = t.history;
+            document.getElementById('modal-history-desc').innerText = t.historyDesc;
+            document.getElementById('modal-clear-all').innerText = t.clearAll;
+            document.getElementById('modal-close').innerText = t.close;
+            document.getElementById('modal-tutorial').innerText = t.tutorialTitle;
+            document.getElementById('tutorial-text1').innerText = t.tutorialText1;
+            document.getElementById('tutorial-text2').innerText = t.tutorialText2;
+            document.getElementById('tutorial-text3').innerText = t.tutorialText3;
+            document.getElementById('step1').innerText = t.step1;
+            document.getElementById('step2').innerText = t.step2;
+            document.getElementById('step3').innerText = t.step3;
+            document.getElementById('modal-understood').innerText = t.understood;
+
+            // Bosh sahifa va editor til tanlovchi
+            document.getElementById('home-lang-picker').value = currentLang;
+            if (document.getElementById('langPicker')) {
+                document.getElementById('langPicker').value = currentLang;
+            }
+        }
+
+        function changeLang(lang) {
+            currentLang = lang;
+            localStorage.setItem('ide_lang', lang);
+            applyTranslations();
+        }
+
+        function showLoader() {
+            document.getElementById('loader').style.display = 'flex';
+            document.getElementById('loader').style.opacity = '1';
+        }
+
+        function hideLoader() {
+            document.getElementById('loader').style.opacity = '0';
+            setTimeout(() => document.getElementById('loader').style.display = 'none', 800);
+        }
+
+        function goHome() {
+            if (confirm(currentLang === 'uz' ? "Bosh sahifaga qaytmoqchimisiz? Hozirgi kod saqlanadi." : currentLang === 'ru' ? "Вернуться на главную? Текущий код будет сохранён." : "Return to home? Current code will be saved.")) {
+                saveCurrentToHistory();
+                document.querySelector('header').style.display = 'none';
+                document.querySelector('main').style.display = 'none';
+                document.getElementById('quick-tools').style.display = 'none';
+                document.getElementById('home-page').style.display = 'block';
+            }
+        }
+
+        function startEditor(code = null) {
+            showLoader();
+            setTimeout(() => {
+                document.getElementById('home-page').style.display = 'none';
+                document.querySelector('header').style.display = 'block';
+                document.querySelector('main').style.display = 'flex';
+                document.getElementById('quick-tools').style.display = 'flex';
+                document.getElementById('editor-box').style.display = 'block';
+                if (code !== null) cm.setValue(code);
+                setTimeout(() => cm.refresh(), 100);
+                hideLoader();
+            }, 1500);
+        }
+
+        function saveCurrentToHistory() {
+            const currentCode = cm.getValue().trim();
+            if (!currentCode) return;
+
+            const existingIndex = codeHistory.findIndex(item => item.code === currentCode);
+            if (existingIndex !== -1) return;
+
+            let title = prompt(currentLang === 'uz' ? "Loyiha uchun nom kiriting" : currentLang === 'ru' ? "Введите название проекта" : "Enter project name", "Mening loyiha " + (codeHistory.length + 1));
+            if (!title || title.trim() === "") title = currentLang === 'uz' ? "Nomsiz loyiha" : currentLang === 'ru' ? "Без названия" : "Untitled project";
+
+            codeHistory.unshift({
+                title: title.trim(),
+                code: currentCode,
+                date: new Date().toLocaleDateString(currentLang === 'uz' ? 'uz-UZ' : currentLang === 'ru' ? 'ru-RU' : 'en-US')
+            });
+
+            if (codeHistory.length > 10) codeHistory.pop();
+            localStorage.setItem('easy_html_history_v2', JSON.stringify(codeHistory));
+        }
+
+        function showHistory() {
+            const list = document.getElementById('history-list');
+            list.innerHTML = '';
+            if (codeHistory.length === 0) {
+                list.innerHTML = `<li style="text-align:center; opacity:0.6;">${currentLang === 'uz' ? "Tarix bo'sh" : currentLang === 'ru' ? "История пуста" : "History is empty"}</li>`;
+            } else {
+                codeHistory.forEach((item, index) => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `
+                        <div>
+                            <strong>${item.title}</strong><br>
+                            <small>${item.date} — ${item.code.substring(0, 60)}...</small>
+                        </div>
+                        <div class="history-actions">
+                            <button onclick="loadHistoryItem(\( {index})" title=" \){currentLang === 'uz' ? 'Ochish' : currentLang === 'ru' ? 'Открыть' : 'Open'}"><i class="fas fa-folder-open"></i></button>
+                            <button onclick="renameHistoryItem(\( {index})" title=" \){currentLang === 'uz' ? 'Nomni o'zgartirish' : currentLang === 'ru' ? 'Переименовать' : 'Rename'}"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteHistoryItem(\( {index})" title=" \){currentLang === 'uz' ? 'O'chirish' : currentLang === 'ru' ? 'Удалить' : 'Delete'}"><i class="fas fa-trash"></i></button>
+                        </div>
+                    `;
+                    list.appendChild(li);
+                });
+            }
+            openModal('history-modal');
+        }
+
+        function loadHistoryItem(index) {
+            closeModals();
+            startEditor(codeHistory[index].code);
+        }
+
+        function renameHistoryItem(index) {
+            const msg = currentLang === 'uz' ? "Yangi nom kiriting:" : currentLang === 'ru' ? "Новое название:" : "New name:";
+            const newName = prompt(msg, codeHistory[index].title);
+            if (newName && newName.trim() !== "") {
+                codeHistory[index].title = newName.trim();
+                localStorage.setItem('easy_html_history_v2', JSON.stringify(codeHistory));
+                showHistory();
+            }
+        }
+
+        function deleteHistoryItem(index) {
+            const msg = currentLang === 'uz' ? "Bu loyihani tarixdan o'chirishni xohlaysizmi?" : currentLang === 'ru' ? "Удалить этот проект из истории?" : "Delete this project from history?";
+            if (confirm(msg)) {
+                codeHistory.splice(index, 1);
+                localStorage.setItem('easy_html_history_v2', JSON.stringify(codeHistory));
+                showHistory();
+            }
+        }
+
+        function clearAllHistory() {
+            const msg = currentLang === 'uz' ? "Barcha tarixni butunlay o'chirishni xohlaysizmi?" : currentLang === 'ru' ? "Очистить всю историю?" : "Clear all history?";
+            if (confirm(msg)) {
+                codeHistory = [];
+                localStorage.removeItem('easy_html_history_v2');
+                showHistory();
+            }
+        }
+
+        function downloadFile() {
+            let fileName = "index.html";
+
+            if (codeHistory.length > 0 && codeHistory[0].title && codeHistory[0].title.trim() !== "" && !codeHistory[0].title.includes("Nomsiz") && !codeHistory[0].title.includes("Untitled") && !codeHistory[0].title.includes("Без названия")) {
+                let name = codeHistory[0].title.toLowerCase()
+                    .replace(/[^a-z0-9\u0400-\u04ff]+/gi, '_')
+                    .replace(/_+/g, '_')
+                    .replace(/^_|_$/g, '');
+                if (name.length > 0) fileName = name + ".html";
+            }
+
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([cm.getValue()], {type: 'text/html'}));
+            a.download = fileName;
+            a.click();
+        }
+
+        window.onload = () => {
+            changeLang(currentLang);
+            applyTranslations();
+            const defaultCode = `<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <title>Easy HTML Editing</title>
+</head>
+<body>
+    <h1 style="text-align:center; color:#00f2fe;">Easy HTML Editing</h1>
+    <p style="text-align:center;">HTML kod yozishni boshlang!</p>
+</body>
+</html>`;
+            const saved = localStorage.getItem('easy_html_data') || defaultCode;
+            cm.setValue(saved);
+
+            setTimeout(() => {
+                document.getElementById('loader').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('loader').style.display = 'none';
+                    document.getElementById('home-page').style.display = 'block';
+                    document.getElementById('home-lang-picker').value = currentLang;
+                }, 800);
+            }, 3000);
+        };
+
+        cm.on('change', () => localStorage.setItem('easy_html_data', cm.getValue()));
+
+        function toggleMode() {
+            saveCurrentToHistory();
+            isPreview = !isPreview;
+            if (isPreview) {
+                document.getElementById('preview-frame').srcdoc = cm.getValue();
+                document.getElementById('editor-box').style.display = 'none';
+                document.getElementById('quick-tools').style.display = 'none';
+                document.getElementById('preview-container').style.display = 'block';
+                document.getElementById('m-text').innerText = translations[currentLang].edit;
+                document.getElementById('m-icon').className = "fas fa-pencil-alt";
+            } else {
+                document.getElementById('editor-box').style.display = 'block';
+                document.getElementById('quick-tools').style.display = 'flex';
+                document.getElementById('preview-container').style.display = 'none';
+                document.getElementById('m-text').innerText = translations[currentLang].preview;
+                document.getElementById('m-icon').className = "fas fa-play";
+                setTimeout(() => cm.refresh(), 100);
+            }
+        }
+
+        function insertCode(char) { cm.replaceSelection(char); cm.focus(); }
+
+        function importFile(e) {
+            const reader = new FileReader();
+            reader.onload = (ev) => cm.setValue(ev.target.result);
+            reader.readAsText(e.target.files[0]);
+        }
+
+        function toggleFull() {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else document.exitFullscreen();
+        }
+
+        function clearCode() {
+            const msg = currentLang === 'uz' ? "Joriy kodni butunlay o'chirishni xohlaysizmi?" : currentLang === 'ru' ? "Очистить текущий код?" : "Clear current code?";
+            if (confirm(msg)) {
+                cm.setValue('');
+            }
+        }
+
+        function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+        function closeModals() { document.querySelectorAll('.modal').forEach(m => m.style.display = 'none'); }
+
+        document.getElementById('new-code-btn').addEventListener('click', () => startEditor());
+        document.getElementById('history-btn').addEventListener('click', showHistory);
+    </script>
+</body>
+</html>
